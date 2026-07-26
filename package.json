@@ -1,0 +1,42 @@
+{
+  "name": "agent-flow",
+  "version": "0.1.0",
+  "description": "Portable, resilient LLM coding workflows",
+  "type": "module",
+  "bin": {
+    "agent-flow": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist",
+    "agents",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-agents.mjs",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "llm",
+    "agents",
+    "workflow",
+    "github",
+    "coding"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^14.0.3",
+    "yaml": "^2.8.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.16"
+  }
+}
