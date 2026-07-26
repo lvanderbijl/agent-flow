@@ -8,6 +8,7 @@ import { FlowManager } from "../src/manager.js";
 class FakeGitHubClient implements GitHubClient {
   comments: IssueComment[] = [];
   labels: string[] = [];
+  events: string[] = [];
   private nextId = 1;
 
   async getRepository(): Promise<string> {
@@ -25,6 +26,7 @@ class FakeGitHubClient implements GitHubClient {
   async createComment(_issue: number, body: string): Promise<number> {
     const id = this.nextId++;
     this.comments.push({ id, body, createdAt: new Date().toISOString() });
+    this.events.push("create-comment");
     return id;
   }
 
@@ -32,6 +34,7 @@ class FakeGitHubClient implements GitHubClient {
     const comment = this.comments.find((candidate) => candidate.id === commentId);
     if (!comment) throw new Error("Unknown comment");
     comment.body = body;
+    this.events.push("edit-comment");
   }
 
   async listLabels(): Promise<string[]> {
@@ -94,6 +97,7 @@ describe("FlowManager checkpoint handling", () => {
     expect(state.status).toBe("running");
     expect(client.labels).toContain("agent-flow:stage:implementation");
     expect(client.comments).toHaveLength(2);
+    expect(client.events.slice(-2)).toEqual(["edit-comment", "create-comment"]);
   });
 
   it("waits for user approval after a work plan", async () => {
@@ -137,6 +141,24 @@ describe("FlowManager checkpoint handling", () => {
     );
   });
 
+  it("requires an answer to resume a blocked run", async () => {
+    const client = new FakeGitHubClient();
+    await seedRun(client, "implementation", "blocked");
+    const stateComment = client.comments[0];
+    stateComment.body = stateComment.body.replace(
+      '"checkpointCount":0',
+      '"checkpointCount":0,"pending":{"kind":"question","message":"Which role may edit this?"}',
+    );
+    const manager = managerFor(client);
+
+    await expect(manager.respond(42, "approve", "Proceed.")).rejects.toThrow(
+      "pending question requires answer",
+    );
+
+    const resumed = await manager.respond(42, "answer", "Only administrators may edit this.");
+    expect(resumed).toMatchObject({ currentStage: "implementation", status: "running" });
+  });
+
   it("preserves unrelated labels and can resume feedback", async () => {
     const client = new FakeGitHubClient();
     client.labels = ["bug", "agent-flow", "agent-flow:waiting-for-merge"];
@@ -147,6 +169,8 @@ describe("FlowManager checkpoint handling", () => {
     expect(client.labels).toContain("bug");
     expect(client.labels).toContain("agent-flow:stage:copilot-feedback");
     expect(client.labels).not.toContain("agent-flow:waiting-for-merge");
+    expect(client.comments.at(-1)?.body.startsWith("<!-- agent-flow:event -->")).toBe(true);
+    expect(client.comments.at(-1)?.body).not.toContain("Agent Flow User Response");
   });
 });
 

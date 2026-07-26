@@ -84,6 +84,7 @@ export class FlowManager {
       result,
     );
 
+    await this.ledger.writeState(next);
     await this.ledger.appendCheckpoint(
       issue,
       {
@@ -95,7 +96,6 @@ export class FlowManager {
       },
       renderCheckpoint(stage.name, result),
     );
-    await this.ledger.writeState(next);
     return next;
   }
 
@@ -107,8 +107,8 @@ export class FlowManager {
     }
     if (response.kind === "cancel") {
       const next = { ...state, status: "cancelled" as const, pending: undefined };
-      await this.ledger.appendResponse(issue, response);
       await this.ledger.writeState(next);
+      await this.ledger.appendResponse(issue, response);
       return next;
     }
     if (state.pending.kind === "approval" && response.kind !== "approve" && response.kind !== "redirect") {
@@ -116,6 +116,9 @@ export class FlowManager {
     }
     if (state.pending.kind === "interruption" && response.kind !== "retry" && response.kind !== "redirect") {
       throw new Error("An interruption requires retry, redirect, or cancel.");
+    }
+    if (state.pending.kind === "question" && response.kind !== "answer" && response.kind !== "redirect") {
+      throw new Error("A pending question requires answer, redirect, or cancel.");
     }
 
     const nextStage = response.kind === "redirect" ? response.message : state.pending.transition ?? state.currentStage;
@@ -127,8 +130,8 @@ export class FlowManager {
       status: "running" as const,
       pending: undefined,
     };
-    await this.ledger.appendResponse(issue, response);
     await this.ledger.writeState(next);
+    await this.ledger.appendResponse(issue, response);
     return next;
   }
 
@@ -145,11 +148,11 @@ export class FlowManager {
       status: "running" as const,
       pending: undefined,
     };
-    await this.ledger.appendResponse(issue, {
+    await this.ledger.writeState(next);
+    await this.ledger.appendEvent(issue, {
       kind: "resume-feedback",
       message: "Resumed Copilot feedback processing for newly available comments.",
     });
-    await this.ledger.writeState(next);
     return next;
   }
 
@@ -163,6 +166,7 @@ export class FlowManager {
         message: detail,
       },
     };
+    await this.ledger.writeState(next);
     await this.ledger.appendCheckpoint(
       issue,
       {
@@ -173,7 +177,6 @@ export class FlowManager {
       },
       `## Agent Flow Worker Interrupted\n\n${detail}\n\nThe run worktree was preserved: \`${state.worktree}\`.`,
     );
-    await this.ledger.writeState(next);
     return next;
   }
 }

@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -53,17 +56,19 @@ export class GhClient implements GitHubClient {
   }
 
   async createComment(issue: number, body: string, cwd: string): Promise<number> {
-    const { stdout } = await this.run(
-      ["api", `repos/{owner}/{repo}/issues/${issue}/comments`, "-X", "POST", "-f", `body=${body}`],
+    const { stdout } = await this.runJson(
+      ["api", `repos/{owner}/{repo}/issues/${issue}/comments`, "-X", "POST"],
       cwd,
+      { body },
     );
     return (JSON.parse(stdout) as { id: number }).id;
   }
 
   async editComment(commentId: number, body: string, cwd: string): Promise<void> {
-    await this.run(
-      ["api", `repos/{owner}/{repo}/issues/comments/${commentId}`, "-X", "PATCH", "-f", `body=${body}`],
+    await this.runJson(
+      ["api", `repos/{owner}/{repo}/issues/comments/${commentId}`, "-X", "PATCH"],
       cwd,
+      { body },
     );
   }
 
@@ -102,6 +107,21 @@ export class GhClient implements GitHubClient {
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`GitHub CLI command failed: gh ${args.join(" ")}\n${detail}`);
+    }
+  }
+
+  private async runJson(
+    args: string[],
+    cwd: string,
+    payload: Record<string, unknown>,
+  ): Promise<{ stdout: string }> {
+    const directory = await mkdtemp(join(tmpdir(), "agent-flow-gh-"));
+    const input = join(directory, "request.json");
+    try {
+      await writeFile(input, JSON.stringify(payload));
+      return await this.run([...args, "--input", input], cwd);
+    } finally {
+      await rm(directory, { force: true, recursive: true });
     }
   }
 }

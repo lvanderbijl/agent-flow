@@ -5,6 +5,7 @@ import type { GitHubClient, IssueComment } from "./github.js";
 const stateMarker = "<!-- agent-flow:run-state -->";
 const checkpointMarker = "<!-- agent-flow:checkpoint -->";
 const responseMarker = "<!-- agent-flow:user-response -->";
+const eventMarker = "<!-- agent-flow:event -->";
 
 type StateComment = {
   id: number;
@@ -56,6 +57,14 @@ export class RunLedger {
     await this.github.createComment(
       issue,
       `${responseMarker}\n## Agent Flow User Response\n\n\`\`\`json\n${JSON.stringify(response, null, 2)}\n\`\`\``,
+      this.cwd,
+    );
+  }
+
+  async appendEvent(issue: number, event: Record<string, unknown>): Promise<void> {
+    await this.github.createComment(
+      issue,
+      `${eventMarker}\n## Agent Flow Event\n\n\`\`\`json\n${JSON.stringify(event, null, 2)}\n\`\`\``,
       this.cwd,
     );
   }
