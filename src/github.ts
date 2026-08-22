@@ -44,7 +44,7 @@ export class GhClient implements GitHubClient {
         `repos/{owner}/{repo}/issues/${issue}/comments`,
         "--paginate",
         "--jq",
-        ".[] | {id, body, createdAt: .created_at}",
+        ".[] | {id, body, createdAt: .created_at} | @json",
       ],
       cwd,
     );

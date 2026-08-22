@@ -159,6 +159,38 @@ describe("FlowManager checkpoint handling", () => {
     expect(resumed).toMatchObject({ currentStage: "implementation", status: "running" });
   });
 
+  it("allows redirects only along declared workflow edges", async () => {
+    const client = new FakeGitHubClient();
+    await seedRun(client, "review", "blocked");
+    const stateComment = client.comments[0];
+    stateComment.body = stateComment.body.replace(
+      '"checkpointCount":0',
+      '"checkpointCount":0,"pending":{"kind":"question","message":"Where should this continue?"}',
+    );
+    const manager = managerFor(client);
+
+    await expect(manager.respond(42, "redirect", "pull-request")).rejects.toThrow(
+      "cannot redirect to pull-request",
+    );
+
+    const resumed = await manager.respond(42, "redirect", "implementation");
+    expect(resumed).toMatchObject({ currentStage: "implementation", status: "running" });
+  });
+
+  it("allows redirects along declared terminal edges", async () => {
+    const client = new FakeGitHubClient();
+    await seedRun(client, "copilot-feedback", "interrupted");
+    const stateComment = client.comments[0];
+    stateComment.body = stateComment.body.replace(
+      '"checkpointCount":0',
+      '"checkpointCount":0,"pending":{"kind":"interruption","message":"Worker stopped."}',
+    );
+
+    const resumed = await managerFor(client).respond(42, "redirect", "waiting-for-merge");
+
+    expect(resumed).toMatchObject({ currentStage: "waiting-for-merge", status: "waiting-for-merge" });
+  });
+
   it("preserves unrelated labels and can resume feedback", async () => {
     const client = new FakeGitHubClient();
     client.labels = ["bug", "agent-flow", "agent-flow:waiting-for-merge"];

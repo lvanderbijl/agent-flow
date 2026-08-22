@@ -121,13 +121,27 @@ export class FlowManager {
       throw new Error("A pending question requires answer, redirect, or cancel.");
     }
 
-    const nextStage = response.kind === "redirect" ? response.message : state.pending.transition ?? state.currentStage;
     const workflow = getWorkflow(state.workflow.id);
-    getStage(workflow, nextStage);
+    const nextStage = response.kind === "redirect" ? response.message : state.pending.transition ?? state.currentStage;
+    if (response.kind === "redirect") {
+      const currentStage = getStage(workflow, state.currentStage);
+      const permitted =
+        nextStage === currentStage.id ||
+        nextStage === currentStage.complete ||
+        currentStage.rework.includes(nextStage);
+      if (!permitted) {
+        throw new Error(`Stage ${currentStage.id} cannot redirect to ${nextStage} in workflow ${workflow.id}.`);
+      }
+    }
+    if (!isTerminalTransition(nextStage)) {
+      getStage(workflow, nextStage);
+    }
     const next = {
       ...state,
       currentStage: nextStage,
-      status: "running" as const,
+      status: isTerminalTransition(nextStage)
+        ? nextStage === "waiting-for-merge" ? "waiting-for-merge" as const : "completed" as const
+        : "running" as const,
       pending: undefined,
     };
     await this.ledger.writeState(next);
